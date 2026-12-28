@@ -1,0 +1,39 @@
+name: CI Checks
+
+on:
+  pull_request:
+    branches: [develop, master]
+  push:
+    branches: [develop, master]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Django system checks
+        env:
+          DJANGO_DEBUG: "True"
+          DJANGO_SECRET_KEY: "ci-test-key-only"
+        run: python manage.py check
+
+      - name: Run Django deployment checks
+        env:
+          DJANGO_DEBUG: "False"
+          DJANGO_SECRET_KEY: "ci-only-deploy-check-key-with-at-least-fifty-random-characters-12345"
+          DJANGO_ALLOWED_HOSTS: "example.com"
+        run: python manage.py check --deploy --fail-level WARNING
+
+      - name: Run test suite
+        env:
+          DJANGO_DEBUG: "True"
+          DJANGO_SECRET_KEY: "ci-test-key-only"
+        run: python manage.py test -v 2

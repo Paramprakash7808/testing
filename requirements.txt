@@ -1,0 +1,7 @@
+Django==6.1.4
+# Production WSGI server (Linux/macOS):
+# gunicorn>=23.0.0
+# Cross-platform WSGI server (Windows/Linux):
+# waitress>=3.0.0
+# PostgreSQL driver (when DJANGO_DB_ENGINE=django.db.backends.postgresql):
+# psycopg[binary]>=3.2.0

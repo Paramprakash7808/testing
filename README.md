@@ -29,6 +29,20 @@ A Django 6.1.4 project implementing user authentication flows with environment-d
 | `/health/` | `health` | `GET` | No | JSON readiness check for app and database |
 | `/admin/` | — | — | Staff | Django admin interface |
 
+### JSON API (`/api/v1/`)
+
+Session-cookie and CSRF-protected endpoints are defined in `bookapp/api_views.py` and documented in `openapi.yaml`. Call `GET /api/v1/auth/csrf/` first to receive the `csrftoken` cookie and send its value in the `X-CSRFToken` header on all `POST` requests.
+
+| Path | Name | Methods | Auth | Purpose |
+| --- | --- | --- | --- | --- |
+| `/api/v1/health/` | `api_health` | `GET` | No | JSON readiness check (`200` / `503`) |
+| `/api/v1/auth/csrf/` | `api_csrf` | `GET` | No | Issue `csrftoken` cookie and `csrfToken` JSON |
+| `/api/v1/auth/login/` | `api_login` | `POST` | CSRF | Sign in with `identifier`, `password`, optional `remember_me` (`bool`) |
+| `/api/v1/auth/register/` | `api_register` | `POST` | CSRF | Register and start a session (`201`, or `409` on duplicate) |
+| `/api/v1/auth/me/` | `api_me` | `GET` | Session | Current user profile (`401` when unauthenticated) |
+| `/api/v1/auth/password/change/` | `api_password_change` | `POST` | Session + CSRF | Update password while keeping the session active |
+| `/api/v1/auth/logout/` | `api_logout` | `POST` | CSRF | Clear the active session (`405` on `GET`) |
+
 ## Project Structure
 
 ```text
@@ -45,13 +59,15 @@ Booking/
 │   │   ├── home.html
 │   │   ├── login.html
 │   │   └── register.html
-│   ├── tests.py               # Login, auth, and production-readiness tests (23)
-│   ├── urls.py                # App routes
-│   └── views.py               # Auth views, helpers, audit logging, /health/
+│   ├── api_views.py           # /api/v1/ JSON auth & CSRF endpoints
+│   ├── tests.py               # Login, auth, API, and production tests (32)
+│   ├── urls.py                # App & API routes
+│   └── views.py               # HTML views, shared auth helpers, audit logging, /health/
 ├── logs/.gitkeep              # Keeps logs/ directory; *.log* files are gitignored
 ├── .env.example               # Template for environment variables
 ├── .gitignore
 ├── manage.py
+├── openapi.yaml               # OpenAPI 3.1 contract for /api/v1/ endpoints
 ├── Procfile                   # WSGI start command (gunicorn)
 └── requirements.txt
 ```
@@ -133,10 +149,11 @@ $env:DJANGO_ALLOWED_HOSTS='example.com'
 python manage.py check --deploy --fail-level WARNING
 ```
 
-The test suite (`bookapp/tests.py`) includes 23 tests across:
+The test suite (`bookapp/tests.py`) includes 32 tests across:
 - `LoginFlowTests` (10): form rendering, username/email login, validation, inactive users, remember-me expiry, safe `next` redirect, auth guards, POST-only logout.
 - `AuthenticationFlowTests` (10): registration, email normalization, duplicate username/email checks, password validators, protected password change, session preservation.
 - `ProductionReadinessTests` (3): `/health/` OK & DB failure (`503`), rotating log handler configuration without password leakage, `.env` / bool / list parsing.
+- `ApiAuthenticationTests` (9): CSRF issuance & enforcement, `/api/v1/health/`, JSON login (username/email/remember-me/malformed/401), `/api/v1/auth/me/`, register (`201`/`409`/`400`), password change, and POST-only logout.
 
 ## Deployment Notes
 

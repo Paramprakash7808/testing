@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib.auth import (
     authenticate,
     get_user_model,
@@ -9,7 +11,8 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
-from django.db import IntegrityError
+from django.db import IntegrityError, OperationalError, connection
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -19,6 +22,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 def _authenticate_by_identifier(request, identifier, password):
@@ -71,22 +75,23 @@ def _password_error(password, confirm_password, user=None):
 
 
 def _validate_registration(username, email, password, confirm_password):
-    """Validate new account inputs before user creation."""
+    """Validate new account inputs and return (error_message, http_status)."""
     if not username or not email or not password:
-        return 'Please complete username, email, and password.'
+        return 'Please complete username, email, and password.', 400
     try:
         validate_email(email)
     except ValidationError:
-        return 'Please enter a valid email address.'
+        return 'Please enter a valid email address.', 400
     if User.objects.filter(username__iexact=username).exists():
-        return 'That username is already taken.'
+        return 'That username is already taken.', 409
     if User.objects.filter(email__iexact=email).exists():
-        return 'An account with this email already exists.'
-    return _password_error(
+        return 'An account with this email already exists.', 409
+    pw_error = _password_error(
         password,
         confirm_password,
         user=User(username=username, email=email),
     )
+    return (pw_error, 400) if pw_error else (None, None)
 
 
 def _validate_password_change(user, current_password, new_password, confirm_password):
@@ -128,11 +133,13 @@ def login_view(request):
 
     user = _authenticate_by_identifier(request, identifier, password)
     if user is None:
+        logger.warning('Failed login attempt for identifier=%r', identifier)
         context['error'] = 'Invalid credentials. Please check and try again.'
         return render(request, 'bookapp/login.html', context, status=400)
 
     login(request, user)
     request.session.set_expiry(None if remember_me else 0)
+    logger.info('User signed in: username=%s', user.username)
     return redirect(_safe_next_url(request))
 
 
@@ -152,7 +159,7 @@ def register_view(request):
     password = request.POST.get('password', '')
     confirm_password = request.POST.get('confirm_password', '')
 
-    error = _validate_registration(username, email, password, confirm_password)
+    error, _status = _validate_registration(username, email, password, confirm_password)
     if error:
         return render(
             request,
@@ -172,6 +179,7 @@ def register_view(request):
         )
 
     login(request, user)
+    logger.info('New user registered: username=%s', user.username)
     return redirect('home')
 
 
@@ -202,6 +210,7 @@ def change_password_view(request):
     request.user.set_password(new_password)
     request.user.save(update_fields=['password'])
     update_session_auth_hash(request, request.user)
+    logger.info('Password updated: username=%s', request.user.username)
     return redirect('home')
 
 
@@ -219,5 +228,22 @@ def home_view(request):
 @require_POST
 def logout_view(request):
     """End the active session and return to the login screen."""
+    if request.user.is_authenticated:
+        logger.info('User signed out: username=%s', request.user.username)
     logout(request)
     return redirect('login')
+
+
+@never_cache
+@require_GET
+def health_view(request):
+    """Verify application and database readiness for load balancers."""
+    try:
+        connection.ensure_connection()
+    except OperationalError:
+        logger.exception('Health check database connection failed')
+        return JsonResponse(
+            {'status': 'error', 'database': 'unavailable'},
+            status=503,
+        )
+    return JsonResponse({'status': 'ok', 'database': 'ok'})
