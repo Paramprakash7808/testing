@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In</title>
+    <style>
+        :root {
+            --bg: #f4f1ea;
+            --card: #fffdf8;
+            --ink: #1e2421;
+            --muted: #5e6863;
+            --line: #dcd6ca;
+            --accent: #1d5c4f;
+            --accent-hover: #15453b;
+            --error-bg: #fdf1ef;
+            --error-text: #9e2a2b;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 1.5rem;
+            background: radial-gradient(circle at top right, #e5ece6, var(--bg) 55%);
+            color: var(--ink);
+            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        }
+        .card {
+            width: 100%;
+            max-width: 400px;
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            padding: 2rem;
+            box-shadow: 0 14px 35px rgba(30, 36, 33, 0.08);
+        }
+        .badge {
+            display: inline-block;
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--accent);
+            margin-bottom: 0.5rem;
+        }
+        h1 {
+            margin: 0 0 0.35rem;
+            font-size: 1.5rem;
+        }
+        .subtitle {
+            margin: 0 0 1.5rem;
+            color: var(--muted);
+            font-size: 0.92rem;
+        }
+        .error {
+            margin-bottom: 1rem;
+            padding: 0.75rem 0.9rem;
+            border-radius: 8px;
+            background: var(--error-bg);
+            color: var(--error-text);
+            border: 1px solid #f2cbc8;
+            font-size: 0.9rem;
+        }
+        label {
+            display: block;
+            font-size: 0.88rem;
+            font-weight: 600;
+            margin-bottom: 0.4rem;
+        }
+        .field { margin-bottom: 1rem; }
+        .input-row {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        input[type="text"],
+        input[type="password"] {
+            width: 100%;
+            padding: 0.7rem 0.85rem;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            font-size: 0.95rem;
+            background: #fff;
+            color: var(--ink);
+        }
+        input[type="text"]:focus,
+        input[type="password"]:focus {
+            outline: 2px solid var(--accent);
+            outline-offset: 1px;
+        }
+        .toggle-pw {
+            position: absolute;
+            right: 0.5rem;
+            border: none;
+            background: transparent;
+            color: var(--muted);
+            cursor: pointer;
+            font-size: 0.82rem;
+            font-weight: 600;
+            padding: 0.25rem 0.4rem;
+        }
+        .remember {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin: 0.25rem 0 1.25rem;
+            font-size: 0.9rem;
+            font-weight: 400;
+            color: var(--muted);
+            cursor: pointer;
+        }
+        button[type="submit"] {
+            width: 100%;
+            padding: 0.78rem 1rem;
+            border: none;
+            border-radius: 8px;
+            background: var(--accent);
+            color: #fff;
+            font-size: 0.96rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        button[type="submit"]:hover { background: var(--accent-hover); }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <span class="badge">Booking Access</span>
+        <h1>Welcome back</h1>
+        <p class="subtitle">Sign in using your username or email address.</p>
+
+        {% if error %}
+            <div class="error" role="alert" aria-live="polite">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" novalidate>
+            {% csrf_token %}
+            {% if next %}
+                <input type="hidden" name="next" value="{{ next }}">
+            {% endif %}
+
+            <div class="field">
+                <label for="identifier">Username or Email</label>
+                <input
+                    id="identifier"
+                    name="identifier"
+                    type="text"
+                    value="{{ identifier|default:'' }}"
+                    autocomplete="username"
+                    required
+                    autofocus
+                >
+            </div>
+
+            <div class="field">
+                <label for="password">Password</label>
+                <div class="input-row">
+                    <input
+                        id="password"
+                        name="password"
+                        type="password"
+                        autocomplete="current-password"
+                        required
+                    >
+                    <button
+                        type="button"
+                        class="toggle-pw"
+                        id="toggle-password"
+                        aria-label="Show password"
+                        aria-pressed="false"
+                    >Show</button>
+                </div>
+            </div>
+
+            <label class="remember">
+                <input type="checkbox" name="remember_me" {% if remember_me %}checked{% endif %}>
+                Keep me signed in
+            </label>
+
+            <button type="submit">Sign In</button>
+        </form>
+    </main>
+
+    <script>
+        const pwInput = document.getElementById('password');
+        const toggleBtn = document.getElementById('toggle-password');
+        toggleBtn.addEventListener('click', () => {
+            const hidden = pwInput.type === 'password';
+            pwInput.type = hidden ? 'text' : 'password';
+            toggleBtn.textContent = hidden ? 'Hide' : 'Show';
+            toggleBtn.setAttribute('aria-pressed', String(hidden));
+            toggleBtn.setAttribute('aria-label', hidden ? 'Hide password' : 'Show password');
+        });
+    </script>
+</body>
+</html>
