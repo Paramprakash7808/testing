@@ -68,7 +68,6 @@ Booking/
 ├── .gitignore
 ├── manage.py
 ├── openapi.yaml               # OpenAPI 3.1 contract for /api/v1/ endpoints
-├── Procfile                   # WSGI start command (gunicorn)
 └── requirements.txt
 ```
 
@@ -159,7 +158,7 @@ The test suite (`bookapp/tests.py`) includes 32 tests across:
 
 - Collect static assets before serving: `python manage.py collectstatic --noinput`
 - Run database migrations on release: `python manage.py migrate --noinput`
-- `Procfile` uses Gunicorn (`web: gunicorn Booking.wsgi:application --log-file -`) for Linux/macOS hosts. Uncomment `gunicorn` (or `waitress` on Windows) and `psycopg[binary]` (for PostgreSQL) in `requirements.txt` as needed for your target environment.
+- Uncomment `gunicorn` (or `waitress` on Windows) and `psycopg[binary]` (for PostgreSQL) in `requirements.txt` as needed for your target environment, and add a host-specific start command (such as a `Procfile` or systemd unit).
 
 ## Git Workflow
 
