@@ -1,0 +1,307 @@
+openapi: 3.1.0
+info:
+  title: Booking Auth & Health API
+  version: 1.0.0
+  description: >
+    Session-cookie and CSRF-protected JSON API for the Booking Django project.
+    Call `GET /api/v1/auth/csrf/` first to receive the `csrftoken` cookie and
+    send its value in the `X-CSRFToken` header on all `POST` requests.
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local development server
+paths:
+  /api/v1/health/:
+    get:
+      summary: Check application and database readiness
+      operationId: getHealth
+      responses:
+        "200":
+          description: Application and database are reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthOk"
+              example:
+                status: ok
+                database: ok
+        "503":
+          description: Database connection failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthError"
+              example:
+                status: error
+                database: unavailable
+  /api/v1/auth/csrf/:
+    get:
+      summary: Issue CSRF cookie and token
+      operationId: getCsrfToken
+      responses:
+        "200":
+          description: CSRF token returned and csrftoken cookie set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [csrfToken]
+                properties:
+                  csrfToken:
+                    type: string
+  /api/v1/auth/login/:
+    post:
+      summary: Sign in by username or email
+      operationId: loginUser
+      security:
+        - csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, password]
+              properties:
+                identifier:
+                  type: string
+                  description: Username or case-insensitive email address
+                password:
+                  type: string
+                  format: password
+                remember_me:
+                  type: boolean
+                  default: false
+                  description: Keep session beyond browser close when true
+            example:
+              identifier: alice@example.com
+              password: correct-horse-battery
+              remember_me: false
+      responses:
+        "200":
+          description: Signed in and session cookie issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUserGreeting"
+        "400":
+          description: Malformed JSON, wrong field types, or missing fields
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Please enter both your username or email and password.
+        "401":
+          description: Invalid credentials or inactive account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Invalid credentials.
+        "403":
+          description: Missing or invalid CSRF token
+  /api/v1/auth/register/:
+    post:
+      summary: Register a new user and start a session
+      operationId: registerUser
+      security:
+        - csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, email, password, confirm_password]
+              properties:
+                username:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+                confirm_password:
+                  type: string
+                  format: password
+      responses:
+        "201":
+          description: User created and signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    $ref: "#/components/schemas/User"
+        "400":
+          description: Invalid email, mismatched passwords, weak password, or bad JSON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid CSRF token
+        "409":
+          description: Username or email already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: That username is already taken.
+  /api/v1/auth/me/:
+    get:
+      summary: Get current signed-in user profile
+      operationId: getCurrentUser
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Authenticated user details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUserGreeting"
+        "401":
+          description: Session cookie missing or invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Authentication required.
+  /api/v1/auth/password/change/:
+    post:
+      summary: Change current user password while preserving session
+      operationId: changePassword
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password, confirm_password]
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                new_password:
+                  type: string
+                  format: password
+                confirm_password:
+                  type: string
+                  format: password
+      responses:
+        "200":
+          description: Password updated and session retained
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: string
+                    example: Password updated successfully.
+        "400":
+          description: Incorrect current password, reuse, mismatch, weak password, or bad JSON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid CSRF token
+  /api/v1/auth/logout/:
+    post:
+      summary: End the active session
+      operationId: logoutUser
+      security:
+        - csrfHeader: []
+      responses:
+        "200":
+          description: Session cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: string
+                    example: Signed out.
+        "403":
+          description: Missing or invalid CSRF token
+        "405":
+          description: Method not allowed (GET is rejected)
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sessionid
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRFToken
+  schemas:
+    User:
+      type: object
+      required: [id, username, email, is_active]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        is_active:
+          type: boolean
+    AuthUserGreeting:
+      type: object
+      required: [user, greeting]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        greeting:
+          type: string
+          example: Good afternoon
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    HealthOk:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          const: ok
+        database:
+          type: string
+          const: ok
+    HealthError:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          const: error
+        database:
+          type: string
+          const: unavailable
