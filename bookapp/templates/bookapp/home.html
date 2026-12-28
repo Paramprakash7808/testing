@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Home</title>
+    <style>
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 1.5rem;
+            background: #f4f1ea;
+            color: #1e2421;
+            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        }
+        .card {
+            width: 100%;
+            max-width: 440px;
+            background: #fffdf8;
+            border: 1px solid #dcd6ca;
+            border-radius: 14px;
+            padding: 2rem;
+            box-shadow: 0 14px 35px rgba(30, 36, 33, 0.08);
+        }
+        h1 { margin: 0 0 0.5rem; font-size: 1.5rem; }
+        p { margin: 0 0 1.5rem; color: #5e6863; }
+        button {
+            padding: 0.65rem 1.1rem;
+            border: 1px solid #1d5c4f;
+            border-radius: 8px;
+            background: transparent;
+            color: #1d5c4f;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        button:hover { background: #1d5c4f; color: #fff; }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <h1>{{ greeting }}, {{ request.user.username }}.</h1>
+        <p>You are signed in{% if request.user.email %} as {{ request.user.email }}{% endif %}.</p>
+        <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit">Sign Out</button>
+        </form>
+    </main>
+</body>
+</html>
