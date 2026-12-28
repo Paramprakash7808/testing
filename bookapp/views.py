@@ -1,5 +1,15 @@
-from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth import (
+    authenticate,
+    get_user_model,
+    login,
+    logout,
+    update_session_auth_hash,
+)
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import IntegrityError
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -49,6 +59,47 @@ def _time_greeting(hour=None):
     return 'Good evening'
 
 
+def _password_error(password, confirm_password, user=None):
+    """Validate confirmation match and Django password rules."""
+    if password != confirm_password:
+        return 'Passwords do not match.'
+    try:
+        validate_password(password, user=user)
+    except ValidationError as exc:
+        return ' '.join(exc.messages)
+    return None
+
+
+def _validate_registration(username, email, password, confirm_password):
+    """Validate new account inputs before user creation."""
+    if not username or not email or not password:
+        return 'Please complete username, email, and password.'
+    try:
+        validate_email(email)
+    except ValidationError:
+        return 'Please enter a valid email address.'
+    if User.objects.filter(username__iexact=username).exists():
+        return 'That username is already taken.'
+    if User.objects.filter(email__iexact=email).exists():
+        return 'An account with this email already exists.'
+    return _password_error(
+        password,
+        confirm_password,
+        user=User(username=username, email=email),
+    )
+
+
+def _validate_password_change(user, current_password, new_password, confirm_password):
+    """Verify current password and validate replacement password."""
+    if not current_password or not new_password:
+        return 'Please enter both your current and new password.'
+    if not user.check_password(current_password):
+        return 'Current password is incorrect.'
+    if new_password == current_password:
+        return 'New password must be different from your current password.'
+    return _password_error(new_password, confirm_password, user=user)
+
+
 @sensitive_post_parameters('password')
 @never_cache
 @require_http_methods(['GET', 'POST'])
@@ -83,6 +134,75 @@ def login_view(request):
     login(request, user)
     request.session.set_expiry(None if remember_me else 0)
     return redirect(_safe_next_url(request))
+
+
+@sensitive_post_parameters('password', 'confirm_password')
+@never_cache
+@require_http_methods(['GET', 'POST'])
+def register_view(request):
+    """Register a new account with unique username/email and sign in immediately."""
+    if request.user.is_authenticated:
+        return redirect('home')
+
+    if request.method == 'GET':
+        return render(request, 'bookapp/register.html')
+
+    username = request.POST.get('username', '').strip()
+    email = request.POST.get('email', '').strip().lower()
+    password = request.POST.get('password', '')
+    confirm_password = request.POST.get('confirm_password', '')
+
+    error = _validate_registration(username, email, password, confirm_password)
+    if error:
+        return render(
+            request,
+            'bookapp/register.html',
+            {'username': username, 'email': email, 'error': error},
+            status=400,
+        )
+
+    try:
+        user = User.objects.create_user(username=username, email=email, password=password)
+    except IntegrityError:
+        return render(
+            request,
+            'bookapp/register.html',
+            {'username': username, 'email': email, 'error': 'That username is already taken.'},
+            status=400,
+        )
+
+    login(request, user)
+    return redirect('home')
+
+
+@sensitive_post_parameters('current_password', 'new_password', 'confirm_password')
+@never_cache
+@login_required(login_url='login')
+@require_http_methods(['GET', 'POST'])
+def change_password_view(request):
+    """Update the signed-in user's password while keeping their session active."""
+    if request.method == 'GET':
+        return render(request, 'bookapp/change_password.html')
+
+    current_password = request.POST.get('current_password', '')
+    new_password = request.POST.get('new_password', '')
+    confirm_password = request.POST.get('confirm_password', '')
+
+    error = _validate_password_change(
+        request.user, current_password, new_password, confirm_password
+    )
+    if error:
+        return render(
+            request,
+            'bookapp/change_password.html',
+            {'error': error},
+            status=400,
+        )
+
+    request.user.set_password(new_password)
+    request.user.save(update_fields=['password'])
+    update_session_auth_hash(request, request.user)
+    return redirect('home')
 
 
 @login_required(login_url='login')
